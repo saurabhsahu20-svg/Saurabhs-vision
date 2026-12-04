@@ -23,6 +23,25 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Check Android activity class names before compiling
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          project = Path("s-theme-pack-pro")
+          mf = (project/"app/src/main/AndroidManifest.xml").read_text()
+          gradle = (project/"app/build.gradle").read_text()
+          root = project/"app/src/main/java/com/saurabhsvision/stheme"
+          for activity in ("MainActivity", "HomeActivity"):
+              fqcn = "com.saurabhsvision.stheme." + activity
+              assert 'android:name="' + fqcn + '"' in mf, fqcn
+              java = (root/(activity + ".java")).read_text()
+              assert "package com.saurabhsvision.stheme;" in java
+              assert "public class " + activity + " extends Activity" in java
+          assert "namespace 'com.saurabhsvision.stheme'" in gradle
+          assert "applicationId 'com.saurabhsvision.themepack'" in gradle
+          assert "versionCode 2" in gradle
+          print("PASS: manifest startup and HOME Activity names resolve to real Java classes")
+          PY
       - name: Install Android SDK
         run: |
           echo "y" | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
@@ -30,29 +49,47 @@ jobs:
         run: |
           cd s-theme-pack-pro
           gradle --no-daemon :app:assembleDebug
-      - name: Verify output
+      - name: Verify signed APK and launchable Activity classes
         run: |
-          set -e
+          set -euo pipefail
           apk=s-theme-pack-pro/app/build/outputs/apk/debug/app-debug.apk
           test -s "$apk"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | head -3
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" > /tmp/theme_badging.txt
+          grep "package: name='com.saurabhsvision.themepack'" /tmp/theme_badging.txt
+          grep "versionCode='2'" /tmp/theme_badging.txt
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump xmltree "$apk" AndroidManifest.xml > /tmp/theme_manifest.txt
+          grep "com.saurabhsvision.stheme.MainActivity" /tmp/theme_manifest.txt
+          grep "com.saurabhsvision.stheme.HomeActivity" /tmp/theme_manifest.txt
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          apk = Path("s-theme-pack-pro/app/build/outputs/apk/debug/app-debug.apk")
+          with ZipFile(apk) as z:
+              dex_files = [n for n in z.namelist() if n.endswith(".dex") and n.startswith("classes")]
+              dex = b"".join(z.read(n) for n in dex_files)
+          assert dex_files
+          for clazz in ("MainActivity", "HomeActivity"):
+              descriptor = ("Lcom/saurabhsvision/stheme/" + clazz + ";").encode()
+              assert descriptor in dex, "Missing compiled Activity class: " + clazz
+          print("PASS: both launchable Android Activity classes exist in signed APK dex")
+          PY
           mkdir -p deliverables
-          cp "$apk" deliverables/S_Theme_Pack_Pro_v1.0.0.apk
+          cp "$apk" deliverables/S_Theme_Pack_Pro_v1.0.1_Crash_Fixed.apk
           (cd deliverables && sha256sum *.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: S_Theme_Pack_Pro_v1_0_0_APK
+          name: S_Theme_Pack_Pro_v1_0_1_Crash_Fixed
           path: deliverables/*
           retention-days: 90
-      - name: Publish test APK release
+      - name: Publish verified crash fix APK release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -e
-          tag="s-theme-pack-pro-v1.0.0"
+          tag="s-theme-pack-pro-v1.0.1"
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" deliverables/* --clobber
           else
-            gh release create "$tag" deliverables/* --title "S Theme Pack Pro 1.0.0 - Android APK" --notes "12 colourful offline procedural wallpapers, home and lock wallpaper, gallery export, optional launcher with themed icon tiles and searchable installed apps. Test build signed by GitHub Actions debug signing. Android 8+."
+            gh release create "$tag" deliverables/* --title "S Theme Pack Pro 1.0.1 - Startup Crash Fix" --notes "Fixes app crash on launch caused by manifest Activity class names not matching Java package. Verified compiled Android Activity classes and package metadata, v1.0.1. Contains 12 colourful offline wallpapers, optional launcher, search and save. Android 8+. TEST DEBUG BUILD: due to differing debug signing certificates, uninstall the broken v1.0.0 before installing v1.0.1. If v1.0.0 is your default Home app, select the original Home launcher first. Physical-device testing has not been performed."
           fi
