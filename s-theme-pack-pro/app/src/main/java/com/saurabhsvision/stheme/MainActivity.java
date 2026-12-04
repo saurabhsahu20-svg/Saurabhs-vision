@@ -1,0 +1,28 @@
+package com.saurabhsvision.stheme;
+import android.app.*;import android.os.*;import android.app.WallpaperManager;import android.content.*;import android.graphics.*;import android.graphics.drawable.*;import android.provider.Settings;import android.view.*;import android.widget.*;import java.io.*;import java.text.*;import java.util.*;
+public class MainActivity extends Activity{
+ LinearLayout column,grid;int selected;int white=0xffffffff;int accent(){return ThemeArt.accent(selected);}
+ int dp(float v){return (int)(getResources().getDisplayMetrics().density*v+.5f);}
+ TextView text(String s,int size,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextColor(-1);t.setTextSize(size);t.setGravity(Gravity.CENTER_VERTICAL);t.setPadding(dp(12),dp(8),dp(12),dp(8));if(bold)t.setTypeface(null,1);return t;}
+ GradientDrawable bg(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
+ @Override public void onCreate(Bundle b){super.onCreate(b);getWindow().setStatusBarColor(0xff0b1021);getWindow().setNavigationBarColor(0xff0b1021);selected=getPreferences(0).getInt("theme",0);show();}
+ void show(){ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(0xff080d1c);column=new LinearLayout(this);column.setOrientation(1);column.setPadding(dp(12),dp(16),dp(12),dp(25));scroll.addView(column);setContentView(scroll);
+ TextView title=text("✦ S THEME PACK PRO",27,true);title.setTextColor(0xfff9dbe9);column.addView(title);
+ TextView small=text("12 original themes • No ads • Works offline",13,false);small.setTextColor(0xffb6c5dd);column.addView(small);
+ ImageView cover=new ImageView(this);cover.setScaleType(ImageView.ScaleType.CENTER_CROP);cover.setImageBitmap(ThemeArt.render(selected,540,800));GradientDrawable border=bg(0xff151b38,22);cover.setBackground(border);cover.setClipToOutline(true);LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,dp(315));cp.setMargins(dp(8),dp(10),dp(8),dp(8));column.addView(cover,cp);
+ TextView caption=text(ThemeArt.NAMES[selected]+"  •  "+(selected+1)+"/12",20,true);caption.setGravity(Gravity.CENTER);caption.setTextColor(accent());column.addView(caption);
+ LinearLayout buttons=new LinearLayout(this);buttons.setOrientation(LinearLayout.HORIZONTAL);column.addView(buttons);
+ addButton(buttons,"HOME WALLPAPER",()->apply(WallpaperManager.FLAG_SYSTEM),true);
+ addButton(buttons,"LOCK WALLPAPER",()->apply(WallpaperManager.FLAG_LOCK),true);
+ addButton(column,"SAVE IMAGE",()->save(),false);
+ addButton(column,"USE COLOURFUL HOME LAUNCHER",()->{try{startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));}catch(Exception ex){toast("Open Settings > Apps > Default apps > Home app");}},false);
+ TextView section=text("CHOOSE YOUR COLOURFUL THEME",17,true);section.setPadding(dp(12),dp(22),dp(12),dp(12));column.addView(section);
+ grid=new LinearLayout(this);grid.setOrientation(1);column.addView(grid);
+ for(int row=0;row<4;row++){LinearLayout line=new LinearLayout(this);grid.addView(line);for(int j=0;j<3;j++){final int n=row*3+j;LinearLayout cell=new LinearLayout(this);cell.setOrientation(1);cell.setPadding(dp(4),dp(3),dp(4),dp(7));line.addView(cell,new LinearLayout.LayoutParams(0,-2,1));ImageView img=new ImageView(this);img.setScaleType(ImageView.ScaleType.CENTER_CROP);img.setImageBitmap(ThemeArt.render(n,200,300));img.setBackground(bg(0xff222844,14));img.setClipToOutline(true);cell.addView(img,new LinearLayout.LayoutParams(-1,dp(142)));TextView label=text(ThemeArt.NAMES[n],11,false);label.setGravity(Gravity.CENTER);label.setMinHeight(dp(40));cell.addView(label);cell.setOnClickListener(v->{selected=n;getPreferences(0).edit().putInt("theme",n).apply();show();});}}
+ TextView legal=text("Original artwork. Android system UI and Always-On Display cannot be changed by this app. To restore your old home app, change your default launcher in Android Settings.",12,false);legal.setTextColor(0xff9aabc8);column.addView(legal);
+ }
+ void addButton(LinearLayout parent,String label,Runnable action,boolean flex){TextView b=text(label,flex?11:14,true);b.setGravity(Gravity.CENTER);b.setTextColor(0xff071321);b.setBackground(bg(flex?0xff8fe6fd:0xffffcce6,15));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(flex?0:-1,dp(52),flex?1:0);lp.setMargins(dp(4),dp(5),dp(4),dp(5));parent.addView(b,lp);b.setOnClickListener(v->action.run());}
+ void apply(int flag){try{Bitmap bitmap=ThemeArt.render(selected,1080,2400);WallpaperManager.getInstance(this).setBitmap(bitmap,null,true,flag);bitmap.recycle();toast("Wallpaper applied successfully");}catch(Exception e){toast("Could not apply wallpaper: "+e.getMessage());}}
+ void save(){try{Bitmap bitmap=ThemeArt.render(selected,1080,2400);android.content.ContentValues values=new android.content.ContentValues();values.put(android.provider.MediaStore.Images.Media.DISPLAY_NAME,"STheme_"+(selected+1)+"_"+System.currentTimeMillis()+".png");values.put(android.provider.MediaStore.Images.Media.MIME_TYPE,"image/png");values.put(android.provider.MediaStore.Images.Media.RELATIVE_PATH,"Pictures/S Theme Pack Pro");android.net.Uri uri=getContentResolver().insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values);if(uri==null)throw new IOException("MediaStore unavailable");try(OutputStream out=getContentResolver().openOutputStream(uri)){if(out==null||!bitmap.compress(Bitmap.CompressFormat.PNG,100,out))throw new IOException("Save failed");}bitmap.recycle();toast("Saved to Pictures / S Theme Pack Pro");}catch(Exception e){toast("Save failed: "+e.getMessage());}}
+ void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
+}
